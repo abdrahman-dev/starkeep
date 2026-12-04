@@ -45,6 +45,17 @@ describe('POST /api/auth/verify-email', () => {
         expect(res.body).toEqual({ success: false, message: 'Invalid or expired OTP' });
     });
 
+    it('rejects an expired OTP with 400', async () => {
+        const data = makeRegisterData();
+        await request(app).post('/api/auth/register').send(data);
+        await setVerifyOtp(data.email, FIXED_OTP, Date.now() - 1000);
+
+        const res = await request(app).post('/api/auth/verify-email').send({ email: data.email, otp: FIXED_OTP });
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({ success: false, message: 'Invalid or expired OTP' });
+    });
+
     it('rejects a malformed OTP with 422', async () => {
         const res = await request(app)
             .post('/api/auth/verify-email')
