@@ -7,6 +7,23 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: starkeep
+          POSTGRES_PASSWORD: starkeep
+          POSTGRES_DB: starkeep_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U starkeep -d starkeep_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://starkeep:starkeep@localhost:5432/starkeep_test
+      RUN_REAL_POSTGRES_TESTS: 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -25,4 +42,54 @@ jobs:
 
       # mongodb-memory-server downloads its mongod binary on first run;
       # GitHub-hosted runners have the required libraries and network access.
-      - run: npm test
+      - name: Apply Prisma migrations
+        run: npx prisma migrate deploy
+
+      - name: Run tests with coverage
+        run: >-
+          npm run test:coverage --
+          --coverage.include='src/**/*.{ts,js}'
+          --coverage.include='controllers/auth/*.js'
+          --coverage.reporter=text
+          --coverage.reporter=json-summary
+          --coverage.reportOnFailure
+
+      - name: Add coverage to job summary
+        if: always()
+        run: |
+          node --input-type=module <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          import { existsSync, readFileSync } from 'node:fs';
+          import path from 'node:path';
+
+          const reportPath = 'coverage/coverage-summary.json';
+          console.log('## Test coverage');
+          if (!existsSync(reportPath)) {
+            console.log('Coverage report was not generated.');
+            process.exit(0);
+          }
+
+          const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+          const metrics = ['statements', 'branches', 'functions', 'lines'];
+          const groups = new Map();
+          for (const [file, coverage] of Object.entries(report)) {
+            if (file === 'total') continue;
+            const relative = path.relative(process.cwd(), file).replaceAll('\\', '/');
+            const segments = relative.split('/');
+            const folder = segments.slice(0, Math.min(2, segments.length - 1)).join('/');
+            if (!groups.has(folder)) groups.set(folder, Object.fromEntries(metrics.map((key) => [key, { total: 0, covered: 0 }])));
+            const totals = groups.get(folder);
+            for (const key of metrics) {
+              totals[key].total += coverage[key].total;
+              totals[key].covered += coverage[key].covered;
+            }
+          }
+
+          const pct = (metric) => metric.total === 0 ? 'n/a' : `${(metric.covered / metric.total * 100).toFixed(2)}%`;
+          console.log('');
+          console.log('| Folder | Statements | Branches | Functions | Lines |');
+          console.log('|---|---:|---:|---:|---:|');
+          for (const [folder, totals] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+            console.log(`| ${folder} | ${pct(totals.statements)} | ${pct(totals.branches)} | ${pct(totals.functions)} | ${pct(totals.lines)} |`);
+          }
+          console.log(`| Total | ${pct(report.total.statements)} | ${pct(report.total.branches)} | ${pct(report.total.functions)} | ${pct(report.total.lines)} |`);
+          NODE
