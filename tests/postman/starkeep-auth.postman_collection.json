@@ -1,0 +1,192 @@
+{
+  "info": {
+    "_postman_id": "5e4d5bf0-4f79-4b48-a3fd-40b486a62c86",
+    "name": "Starkeep Auth API",
+    "description": "Manual requests for the Starkeep Express reference app. Configure the Starkeep Local environment before running the collection. Google and GitHub login require real provider credentials and are manual checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Register",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{name}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/register",
+        "description": "Register a local account. In development, find the verification OTP in the app log."
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('returns 201', () => pm.response.to.have.status(201));",
+          "const body = pm.response.json();",
+          "pm.test('returns the registration success message', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('User registered successfully'); });",
+          "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+          "const cookie = (name) => cookies.find((value) => value.startsWith(name + '='));",
+          "pm.test('sets HttpOnly access and refresh cookies', () => { for (const name of ['accessToken', 'refreshToken']) { const value = cookie(name); pm.expect(value, name + ' cookie').to.be.a('string'); pm.expect(value).to.match(/httponly/i); } });",
+          "for (const name of ['accessToken', 'refreshToken']) { const value = cookie(name); if (value) pm.environment.set(name, value.split(';')[0].slice(name.length + 1)); }"
+        ] }
+      }]
+    },
+    {
+      "name": "Verify email",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/verify-email",
+        "description": "Set otp to the six-digit verification code printed by the development app."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('confirms email verification', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Email verified successfully'); });"
+      ] } }]
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/login"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns the login success message', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Login successful'); });",
+        "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+        "const cookie = (name) => cookies.find((value) => value.startsWith(name + '='));",
+        "pm.test('sets HttpOnly access and refresh cookies', () => { for (const name of ['accessToken', 'refreshToken']) { const value = cookie(name); pm.expect(value, name + ' cookie').to.be.a('string'); pm.expect(value).to.match(/httponly/i); } });",
+        "for (const name of ['accessToken', 'refreshToken']) { const value = cookie(name); if (value) pm.environment.set(name, value.split(';')[0].slice(name.length + 1)); }"
+      ] } }]
+    },
+    {
+      "name": "Get current user",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns the current user without sensitive fields', () => { pm.expect(body.success).to.eql(true); pm.expect(body.data.email).to.eql(pm.environment.get('email')); pm.expect(body.data.isAccountVerified).to.eql(true); pm.expect(body.data).not.to.have.property('password'); });"
+      ] } }]
+    },
+    {
+      "name": "Refresh",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Cookie", "value": "refreshToken={{refreshToken}}" }],
+        "url": "{{baseUrl}}/api/auth/refresh"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('confirms refresh', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Token refreshed successfully'); });",
+        "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+        "for (const name of ['accessToken', 'refreshToken']) { const value = cookies.find((entry) => entry.startsWith(name + '=')); if (value) pm.environment.set(name, value.split(';')[0].slice(name.length + 1)); }"
+      ] } }]
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Cookie", "value": "refreshToken={{refreshToken}}" }],
+        "url": "{{baseUrl}}/api/auth/logout"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('confirms logout', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Logout successful'); });",
+        "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+        "pm.test('clears access and refresh cookies', () => { for (const name of ['accessToken', 'refreshToken']) pm.expect(cookies.some((value) => value.startsWith(name + '=;'))).to.eql(true); });",
+        "pm.environment.unset('accessToken'); pm.environment.unset('refreshToken');"
+      ] } }]
+    },
+    {
+      "name": "Forgot password",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/forgot-password",
+        "description": "In development, find the reset OTP in the app log."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns the generic password reset response', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('If this email exists, an OTP has been sent'); });"
+      ] } }]
+    },
+    {
+      "name": "Reset password",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/reset-password"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('confirms the password reset', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Password reset successful'); });"
+      ] } }]
+    },
+    {
+      "name": "Google login (manual)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"idToken\": \"{{googleIdToken}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/google",
+        "description": "Manual check: set a real Google ID token in the environment before sending."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns a Google login result', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Google login successful'); pm.expect(body.isNewUser).to.be.a('boolean'); });",
+        "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+        "for (const name of ['accessToken', 'refreshToken']) { const value = cookies.find((entry) => entry.startsWith(name + '=')); if (value) pm.environment.set(name, value.split(';')[0].slice(name.length + 1)); }"
+      ] } }]
+    },
+    {
+      "name": "GitHub state (manual)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/auth/github/state",
+        "description": "Start the manual GitHub OAuth flow. The returned state and cookie are used by GitHub login."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns an OAuth state', () => { pm.expect(body.success).to.eql(true); pm.expect(body.data.state).to.be.a('string'); });",
+        "pm.environment.set('githubState', body.data.state);",
+        "const cookie = pm.response.headers.all().find((header) => header.key.toLowerCase() === 'set-cookie' && header.value.startsWith('github_oauth_state='));",
+        "pm.test('sets an HttpOnly state cookie', () => { pm.expect(cookie).to.exist; pm.expect(cookie.value).to.match(/httponly/i); });"
+      ] } }]
+    },
+    {
+      "name": "GitHub login (manual)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Cookie", "value": "github_oauth_state={{githubState}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{githubCode}}\",\n  \"state\": \"{{githubState}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/api/auth/github",
+        "description": "Manual check: complete the provider authorization in a browser and set the returned one-time code in githubCode."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('returns 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('returns a GitHub login result', () => { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('GitHub login successful'); pm.expect(body.isNewUser).to.be.a('boolean'); });",
+        "const cookies = pm.response.headers.all().filter((header) => header.key.toLowerCase() === 'set-cookie').map((header) => header.value);",
+        "for (const name of ['accessToken', 'refreshToken']) { const value = cookies.find((entry) => entry.startsWith(name + '=')); if (value) pm.environment.set(name, value.split(';')[0].slice(name.length + 1)); }"
+      ] } }]
+    }
+  ]
+}
