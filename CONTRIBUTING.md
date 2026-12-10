@@ -14,6 +14,23 @@ docker compose up -d postgres mongo
 
 Then set `MONGODB_URL=mongodb://127.0.0.1:27017/starkeep_dev` for `ADAPTER=mongoose`, or `DATABASE_URL=postgresql://starkeep:starkeep@localhost:5432/starkeep_dev` for `ADAPTER=prisma`. The `app` service is optional.
 
+### Running the CI checks locally
+
+Start the database services and point the Prisma integration tests at Postgres:
+
+```powershell
+docker compose up -d postgres mongo
+$env:DATABASE_URL = "postgresql://starkeep:starkeep@localhost:5432/starkeep_dev"
+$env:RUN_REAL_POSTGRES_TESTS = "true"
+$env:MONGODB_URL = "mongodb://127.0.0.1:27017/starkeep_dev"
+npx prisma migrate deploy
+npm run build
+npx tsc --noEmit
+npm run test:coverage -- --coverage.include='src/**/*.{ts,js}' --coverage.include='controllers/auth/*.js'
+```
+
+The Prisma tests use the local Postgres database when `RUN_REAL_POSTGRES_TESTS=true`; without it, they stay skipped and the regular in-memory test suite still runs.
+
 ## Before opening a pull request
 
 Run both of these from the repository root:
