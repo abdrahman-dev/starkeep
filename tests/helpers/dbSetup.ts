@@ -9,10 +9,14 @@ export const FIXED_OTP = '123456';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 
-export async function setVerifyOtp(email: string, otp: string = FIXED_OTP): Promise<void> {
+export async function setVerifyOtp(
+    email: string,
+    otp: string = FIXED_OTP,
+    expiresAt: number = Date.now() + TEN_MINUTES_MS
+): Promise<void> {
     await userModel.findOneAndUpdate(
         { email },
-        { verifyOTP: hashOTP(otp), verifyOTPExpire: Date.now() + TEN_MINUTES_MS }
+        { verifyOTP: hashOTP(otp), verifyOTPExpire: expiresAt }
     );
 }
 
