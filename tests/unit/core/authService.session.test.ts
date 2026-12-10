@@ -52,6 +52,17 @@ describe('refreshSession (rotation)', () => {
         });
     });
 
+    it('rejects an expired refresh token with 401', async () => {
+        const { reg } = await register();
+        const session = store.sessions.find((s) => s.token === reg.refreshToken)!;
+        session.expiresAt = new Date(Date.now() - 1000);
+
+        await expect(auth.refreshSession(reg.refreshToken)).rejects.toMatchObject({
+            message: 'Invalid or expired refresh token',
+            statusCode: 401,
+        });
+    });
+
     it('rejects a sequentially replayed (already-rotated) token with 401 and wipes ALL sessions', async () => {
         const { reg } = await register();
         // Force distinct token strings: replaying a byte-identical token is
